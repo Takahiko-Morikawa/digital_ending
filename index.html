@@ -1,371 +1,80 @@
-<!DOCTYPE html>
-<html lang="ja">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>デジタルエンディング - 遺族タスク管理</title>
-    <style>
-        :root { --main: #4a4033; --bg: #fcfaf7; --border: #e0d8cc; --accent: #8c7b65; }
-        body { font-family: "Hiragino Sans", "Meiryo", sans-serif; background: var(--bg); color: #333; margin: 0; padding: 20px; }
-        .container { max-width: 900px; margin: 0 auto; background: white; padding: 30px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); border: 1px solid var(--border); }
-        
-        h1, h2, h3 { color: var(--main); }
-        h1 { border-bottom: 2px solid var(--accent); padding-bottom: 10px; font-size: 1.5em; text-align: center; }
-        
-        /* 画面切り替え用 */
-        .view { display: none; }
-        .view.active { display: block; }
+/* ==========================================
+   スマートフォン用のレスポンシブ設計（画面幅600px以下に適用）
+========================================== */
+@media (max-width: 600px) {
+    /* 表のヘッダー（状況・手続名などの列名）を非表示にする */
+    table thead {
+        display: none;
+    }
+    
+    /* 表の基本構造をリセットしてブロック（縦並び）にする */
+    table, tbody, tr, td {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+    }
+    
+    /* 1行（1タスク）を独立したカードのように見せる */
+    tr {
+        margin-bottom: 15px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: white;
+        padding: 15px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    
+    /* セル間の罫線を消し、余白を調整 */
+    td {
+        border: none;
+        padding: 6px 0;
+        text-align: left;
+    }
 
-        /* ボタン・フォーム要素 */
-        .btn { background: var(--main); color: white; border: none; padding: 12px 20px; border-radius: 4px; cursor: pointer; font-size: 1em; text-align: center; display: inline-block; text-decoration: none; }
-        .btn-sub { background: #777; }
-        .btn-accent { background: var(--accent); }
-        .btn:hover { opacity: 0.9; }
-        
-        .form-group { margin-bottom: 20px; }
-        .form-group label { display: block; font-weight: bold; margin-bottom: 8px; font-size: 0.9em; }
-        .form-group input { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+    /* --- 各項目のデザイン調整 --- */
+    
+    /* 2列目：手続名（一番目立つようにカード上部に大きく配置） */
+    td:nth-child(2) {
+        font-size: 1.1em;
+        color: var(--main);
+        border-bottom: 2px solid #f0eaе1;
+        padding-bottom: 10px;
+        margin-bottom: 10px;
+    }
+    
+    /* 1列目：状況セレクトボックス（横幅いっぱいに広げてタップしやすく） */
+    td:nth-child(1) {
+        margin-bottom: 5px;
+    }
+    select.status-sel {
+        padding: 10px;
+        font-size: 1em;
+        background-color: #fff;
+    }
 
-        /* メインメニュー画面の構成 */
-        .menu-section { margin-bottom: 30px; padding: 20px; background: var(--bg); border-radius: 6px; border: 1px solid var(--border); }
-        .decedent-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
-        .decedent-btn { background: white; border: 2px solid var(--accent); padding: 15px; border-radius: 6px; font-size: 1.1em; font-weight: bold; color: var(--main); cursor: pointer; text-align: left; display: flex; justify-content: space-between; align-items: center; }
-        .decedent-btn:hover { background: var(--accent); color: white; }
+    /* 3列目：詳細説明 */
+    td:nth-child(3) {
+        font-size: 0.9em;
+        color: #555;
+        line-height: 1.5;
+    }
 
-        /* 編集リスト */
-        .edit-item { display: flex; gap: 10px; margin-bottom: 10px; align-items: center; background: #f9f9f9; padding: 10px; border-radius: 4px; }
-        .edit-item input { margin: 0; }
-
-        /* タスクテーブル */
-        .cat-banner { background: var(--accent); color: white; padding: 8px 12px; margin-top: 30px; font-weight: bold; border-radius: 4px 4px 0 0; }
-        table { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 0.85em; }
-        th, td { border: 1px solid #e8e8e8; padding: 10px; text-align: left; }
-        th { background: #f2efe9; color: var(--main); width: 100px; }
-        .col-status { width: 110px; }
-        .col-due { width: 120px; }
-        select.status-sel { width: 100%; padding: 6px; border-radius: 4px; font-weight: bold; border: 1px solid #ccc; }
-        
-        tr.st-完了 { background: #f0f4f0; color: #888; }
-        tr.st-不要 { background: #f5f5f5; color: #bbb; text-decoration: line-through; }
-        
-        .header-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-    </style>
-</head>
-<body>
-
-<div class="container">
-    <h1>デジタルエンディングツール</h1>
-
-    <div id="view-form" class="view">
-        <h2 id="form-title">メニュー1：故人情報の登録</h2>
-        <p id="form-desc">誰が故人で、誰の遺族タスクになるかを設定します。（保存後はメニュー画面へ移行します）</p>
-        <div class="form-group">
-            <label>故人のお名前</label>
-            <input type="text" id="in-name" placeholder="例：山田 太郎">
-        </div>
-        <div class="form-group">
-            <label>遺族（あなた）から見た続柄</label>
-            <input type="text" id="in-relation" placeholder="例：父、夫など">
-        </div>
-        <div style="display: flex; gap: 10px;">
-            <button class="btn" onclick="saveDecedent()">保存して進む</button>
-            <button id="btn-cancel-form" class="btn btn-sub" onclick="showView('view-menu')" style="display:none;">キャンセル</button>
-        </div>
-    </div>
-
-    <div id="view-menu" class="view">
-        <div class="menu-section">
-            <h2>メニュー2：遺族タスクの選択</h2>
-            <p>以下の故人を選択すると、個別の遺族タスク一覧が表示されます。</p>
-            <div id="decedent-select-list" class="decedent-list"></div>
-        </div>
-
-        <div style="display: flex; gap: 15px;">
-            <button class="btn btn-sub" onclick="openEditView()">メニュー3：故人情報の編集</button>
-            <button class="btn btn-accent" onclick="openAddView()">メニュー4：故人の追加</button>
-        </div>
-    </div>
-
-    <div id="view-edit" class="view">
-        <h2>メニュー3：保存した故人情報の編集</h2>
-        <p>登録されている情報の修正を行い、更新ボタンを押してください。</p>
-        <div id="edit-fields-container" style="margin-bottom: 20px;"></div>
-        <div style="display: flex; gap: 10px;">
-            <button class="btn" onclick="saveEditedDecedents()">更新内容を保存</button>
-            <button class="btn btn-sub" onclick="showView('view-menu')">メニューへ戻る</button>
-        </div>
-    </div>
-
-    <div id="view-tasks" class="view">
-        <div class="header-bar">
-            <h2 id="task-target-name">〇〇様の遺族タスク</h2>
-            <button class="btn btn-sub" onclick="showView('view-menu')">← メニューへ戻る</button>
-        </div>
-        <div id="task-progress" style="font-weight:bold; margin-bottom:10px; color:var(--accent);"></div>
-        <div id="tasks-table-container"></div>
-    </div>
-</div>
-
-<script>
-// ==========================================
-// 全61種類のタスク定義（一切の省略・ループ水増しなし）
-// ==========================================
-const masterTasks = [
-    // 直後（7日以内） - 14項目
-    { cat: "直後（7日以内）", name: "死亡診断書（死体検案書）の受け取り", desc: "今後のあらゆる手続きの原本となるため複数枚コピーをとる", who: "病院・医院", due: "当日" },
-    { cat: "直後（7日以内）", name: "近親者・主な関係者への連絡", desc: "危篤・逝去の旨を取り急ぎ伝える", who: "親族・関係者", due: "当日" },
-    { cat: "直後（7日以内）", name: "遺体の搬送・安置の手配", desc: "病院から自宅や斎場の安置施設へ搬送する", who: "葬儀社", due: "当日" },
-    { cat: "直後（7日以内）", name: "葬儀社との打ち合わせ", desc: "喪主の決定、葬儀の規模、日程、予算の決定", who: "葬儀社", due: "1〜2日以内" },
-    { cat: "直後（7日以内）", name: "菩提寺・宗教者への連絡", desc: "枕経の依頼、通夜・葬儀の日程調整とお布施の確認", who: "寺院・神社等", due: "1〜2日以内" },
-    { cat: "直後（7日以内）", name: "死亡届の提出", desc: "死亡を知った日から7日以内（国外は3ヶ月以内）に提出", who: "市区町村役場", due: "7日以内" },
-    { cat: "直後（7日以内）", name: "火葬許可証の取得", desc: "死亡届の提出と同時に申請・受領する", who: "市区町村役場", due: "7日以内" },
-    { cat: "直後（7日以内）", name: "遺影写真の選定", desc: "ピントが合っており故人らしい表情の写真を選ぶ", who: "自宅・葬儀社", due: "1〜2日以内" },
-    { cat: "直後（7日以内）", name: "通夜・告別式の準備", desc: "供花・供物の確認、席次や手伝いの手配", who: "斎場・自宅", due: "通夜前まで" },
-    { cat: "直後（7日以内）", name: "お通夜の施行", desc: "弔問客の応対、通夜振る舞い", who: "斎場・自宅", due: "予定日" },
-    { cat: "直後（7日以内）", name: "葬儀・告別式の施行", desc: "弔辞・弔電の拝読、最後のお別れ", who: "斎場・自宅", due: "予定日" },
-    { cat: "直後（7日以内）", name: "火葬・拾骨", desc: "火葬許可証を提出し、終了後に埋火葬許可証を受け取る", who: "火葬場", due: "葬儀当日" },
-    { cat: "直後（7日以内）", name: "初七日法要の施行", desc: "遺骨迎え、還骨法要（※葬儀当日の繰り上げ施行が多い）", who: "斎場・自宅", due: "7日以内" },
-    { cat: "直後（7日以内）", name: "葬儀費用の支払い", desc: "請求書の内容確認と支払い（領収書は相続税控除に必須）", who: "葬儀社・宗教者", due: "葬儀後1週間程度" },
-
-    // すみやかに（14日以内） - 19項目
-    { cat: "すみやかに（14日以内）", name: "年金受給権者死亡届の提出", desc: "年金の不正受給を防ぐため支給停止の手続きを行う", who: "年金事務所", due: "厚生10日/国民14日" },
-    { cat: "すみやかに（14日以内）", name: "未支給年金の請求", desc: "故人が受け取るはずだった亡くなった月までの年金を遺族が請求", who: "年金事務所", due: "すみやかに" },
-    { cat: "すみやかに（14日以内）", name: "介護保険資格喪失届・被保険者証返納", desc: "満65歳以上、または40〜64歳で認定を受けていた場合", who: "市区町村役場", due: "14日以内" },
-    { cat: "すみやかに（14日以内）", name: "住民票の抹消届", desc: "死亡届により自動処理される自治体が多い", who: "市区町村役場", due: "14日以内" },
-    { cat: "すみやかに（14日以内）", name: "世帯主の変更届", desc: "故人が世帯主で、残された世帯員が2名以上いる場合のみ", who: "市区町村役場", due: "14日以内" },
-    { cat: "すみやかに（14日以内）", name: "国民健康保険の資格喪失届", desc: "保険証の返納（※世帯主変更に伴い家族分も書き換えが必要）", who: "市区町村役場", due: "14日以内" },
-    { cat: "すみやかに（14日以内）", name: "後期高齢者医療制度の資格喪失届", desc: "満75歳以上の方の保険証返納および清算", who: "市区町村役場", due: "14日以内" },
-    { cat: "すみやかに（14日以内）", name: "健康保険（社保）の資格喪失届", desc: "会社員だった場合。勤務先を通じて保険証を返納", who: "勤務先・年金事務所", due: "5日〜14日以内" },
-    { cat: "すみやかに（14日以内）", name: "雇用保険受給資格者証の返還", desc: "失業保険を受給中だった場合のみハローワークへ返還", who: "ハローワーク", due: "1ヶ月以内" },
-    { cat: "すみやかに（14日以内）", name: "電気料金の名義変更・解約", desc: "引き落とし口座の変更、または空き家になる場合の停止", who: "電力会社", due: "すみやかに" },
-    { cat: "すみやかに（14日以内）", name: "ガス料金の名義変更・解約", desc: "停止の場合は閉栓の立ち会いが必要か確認", who: "ガス会社", due: "すみやかに" },
-    { cat: "すみやかに（14日以内）", name: "水道料金の名義変更・解約", desc: "水栓番号を確認の上、管轄の水道局へ連絡", who: "管轄水道局", due: "すみやかに" },
-    { cat: "すみやかに（14日以内）", name: "固定電話の名義変更・解約", desc: "加入権の相続、または利用休止・解約手続き", who: "NTT等の通信社", due: "すみやかに" },
-    { cat: "すみやかに（14日以内）", name: "携帯電話・スマートフォンの解約", desc: "死亡の事実がわかる書類（除籍謄本等）とSIMカードを持参", who: "各キャリアショップ", due: "すみやかに" },
-    { cat: "すみやかに（14日以内）", name: "インターネット回線・プロバイダ解約", desc: "レンタル機器（モデム・ルーター等）の返却手配", who: "プロバイダ各社", due: "すみやかに" },
-    { cat: "すみやかに（14日以内）", name: "クレジットカードの解約", desc: "カード裏面の連絡先へコール。未払金やポイントの確認", who: "カード会社各社", due: "すみやかに" },
-    { cat: "すみやかに（14日以内）", name: "運転免許証の返納", desc: "不正利用防止のため警察署へ返納（失効手続き）", who: "警察署・免許センター", due: "すみやかに" },
-    { cat: "すみやかに（14日以内）", name: "パスポートの返納・失効手続き", desc: "有効期限が残っている場合、旅券窓口へ持参し失効処理", who: "都道府県旅券窓口", due: "すみやかに" },
-    { cat: "すみやかに（14日以内）", name: "各種有料会員・サブスクリプション解約", desc: "スポーツジム、有料アプリ、定期通販などの停止処理", who: "サービス運営各社", due: "すみやかに" },
-
-    // 四十九日まで - 11項目
-    { cat: "四十九日まで", name: "四十九日法要（忌明け）の手配", desc: "日程の決定、寺院への予約、案内状の送付、会食の手配", who: "寺院・料理店", due: "49日以内" },
-    { cat: "四十九日まで", name: "本位牌の作成手配", desc: "白木位牌から本位牌への魂入れ。文字入れに約2週間要する", who: "仏壇店", due: "法要の2週間前" },
-    { cat: "四十九日まで", name: "仏壇・仏具の購入手配", desc: "自宅に仏壇がない場合、四十九日法要までに用意する", who: "仏壇店", due: "49日まで" },
-    { cat: "四十九日まで", name: "墓石への追加彫刻（戒名彫り）手配", desc: "納骨を行う場合、石材店へ既存墓石への文字彫刻を依頼", who: "石材店", due: "法要の3週間前" },
-    { cat: "四十九日まで", name: "香典返し（忌明け返し）の発送", desc: "いただいた香典の半返し〜3分の1の品に挨拶状を添えて送る", who: "ギフト専門店等", due: "忌明け後すみやかに" },
-    { cat: "四十九日まで", name: "遺言書の有無の確認", desc: "自宅の金庫、法務局（保管制度）、公証役場での検索システム確認", who: "公証役場・法務局", due: "すみやかに" },
-    { cat: "四十九日まで", name: "自筆証書遺言の検認申立て", desc: "自宅で遺言書を発見した場合、開封せず家庭裁判所へ持ち込む", who: "家庭裁判所", due: "発見後すみやかに" },
-    { cat: "四十九日まで", name: "相続人の調査・確定（戸籍収集）", desc: "故人の出生から死亡まで連続した戸籍・除籍・改製原謄本を取得", who: "本籍地の役所", due: "1〜2ヶ月以内" },
-    { cat: "四十九日まで", name: "相続財産の調査（プラス財産）", desc: "預貯金残高証明書の取得、有価証券、不動産（名寄帳）の確認", who: "金融機関・役所", due: "1〜2ヶ月以内" },
-    { cat: "四十九日まで", name: "相続財産の調査（マイナス財産）", desc: "借入金、未払金、連帯保証債務の有無の確認（信用情報機関照会等）", who: "CIC・JICC・KSC等", due: "3ヶ月以内（重要）" },
-    { cat: "四十九日まで", name: "財産目録の作成", desc: "判明したすべての遺産と負債を一覧表にまとめる", who: "自宅（遺族間）", due: "遺産分割協議前" },
-
-    // 期限あり（数ヶ月〜数年） - 10項目
-    { cat: "期限あり（数ヶ月〜数年）", name: "相続放棄・限定承認の申述", desc: "明らかな債務超過など遺産を相続しない場合、家裁へ申述する", who: "家庭裁判所", due: "3ヶ月以内（厳守）" },
-    { cat: "期限あり（数ヶ月〜数年）", name: "所得税の準確定申告・納税", desc: "故人のその年の1月1日から死亡日までの所得を計算し申告", who: "管轄税務署", due: "4ヶ月以内" },
-    { cat: "期限あり（数ヶ月〜数年）", name: "遺産分割協議の実施・協議書作成", desc: "法定相続人全員で遺産の分け方を合意し、実印を押印する", who: "相続人全員", due: "10ヶ月以内推奨" },
-    { cat: "期限あり（数ヶ月〜数年）", name: "相続税の申告・納税", desc: "遺産総額が基礎控除（3000万＋600万×相続人数）を超える場合", who: "管轄税務署", due: "10ヶ月以内" },
-    { cat: "期限あり（数ヶ月〜数年）", name: "生命保険金（死亡保険金）の請求", desc: "受取人に指定されている者が請求書・戸籍等を持参し手続き", who: "契約生命保険会社", due: "3年以内" },
-    { cat: "期限あり（数ヶ月〜数年）", name: "埋葬料・埋葬費の請求", desc: "故人が健康保険（社保）加入者の場合、定額5万円が支給される", who: "協会けんぽ・健保組合", due: "2年以内" },
-    { cat: "期限あり（数ヶ月〜数年）", name: "葬祭費の請求", desc: "故人が国保・後期高齢者医療の場合、自治体から3〜5万円支給", who: "市区町村役場", due: "2年以内" },
-    { cat: "期限あり（数ヶ月〜数年）", name: "遺族年金の請求手続き", desc: "遺族基礎年金・遺族厚生年金の受給要件を満たす遺族が行う", who: "年金事務所", due: "5年以内" },
-    { cat: "期限あり（数ヶ月〜数年）", name: "死亡一時金・寡婦年金の請求", desc: "国民年金の第1号被保険者独自の救済給付手続き", who: "年金事務所", due: "2年以内/5年以内" },
-    { cat: "期限あり（数ヶ月〜数年）", name: "高額療養費の払い戻し請求", desc: "生前の入院等で自己負担限度額を超えた医療費の還付請求", who: "加入していた健康保険", due: "2年以内" },
-
-    // 随時・その他 - 7項目
-    { cat: "随時・その他", name: "預貯金口座の名義変更・払い戻し", desc: "遺産分割協議書や指定の相続届出書を提出し、口座を解約・移転", who: "取引金融機関", due: "随時" },
-    { cat: "随時・その他", name: "株式・有価証券の名義変更", desc: "故人の証券口座から移管先（相続人）の口座へ株式を移転する", who: "証券会社・信託銀行", due: "随時" },
-    { cat: "随時・その他", name: "不動産の相続登記（名義変更）", desc: "法務局にて所有権移転登記を行う（※令和6年4月より義務化）", who: "管轄法務局", due: "取得を知って3年以内" },
-    { cat: "随時・その他", name: "自動車・バイクの名義変更・廃車", desc: "普通車は遺産分割の対象。車検証、印鑑証明書等を用意し手続き", who: "運輸支局・軽自動車協会", due: "随時" },
-    { cat: "随時・その他", name: "デジタル遺品の確認と整理", desc: "PC・スマホ内のローカルデータ、クラウドストレージの解約・保存", who: "自宅", due: "随時" },
-    { cat: "随時・その他", name: "SNS・WEBアカウントの追悼・削除", desc: "放置による乗っ取りを防ぐため、退会または追悼アカウントへ移行", who: "各WEBサービス運営", due: "随時" },
-    { cat: "随時・その他", name: "遺品整理・形見分け", desc: "財産価値のない日用品や衣類などを親族間で分取・処分する", who: "自宅", due: "随時" }
-];
-
-// ==========================================
-// アプリケーションロジック・画面遷移マネージャー
-// ==========================================
-let decedents = JSON.parse(localStorage.getItem('ending_decedents')) || [];
-let currentTargetId = null;
-
-function saveStorage() {
-    localStorage.setItem('ending_decedents', JSON.stringify(decedents));
-}
-
-function showView(id) {
-    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-    document.getElementById(id).classList.add('active');
-}
-
-// 起動時の初期化ルート
-function initApp() {
-    if (decedents.length === 0) {
-        // メニュー1の状態：まだ誰も登録されていない場合は初期登録を強制し、キャンセルさせない
-        document.getElementById('form-title').innerText = "メニュー1：故人情報の登録（初回）";
-        document.getElementById('form-desc').innerText = "誰が故人で、誰の遺族タスクになるかを設定します。（保存後は消え、メニュー画面へ移行します）";
-        document.getElementById('btn-cancel-form').style.display = 'none';
-        showView('view-form');
-    } else {
-        // すでに故人が存在する場合はメインメニュー（メニュー2,3,4が集まる画面）を表示
-        renderMenu();
-        showView('view-menu');
+    /* 4列目：場所・問合せ先 / 5列目：期限（ラベルを付けて分かりやすく並べる） */
+    td:nth-child(4)::before {
+        content: "【場所・問合せ】 ";
+        font-weight: bold;
+        color: var(--accent);
+    }
+    td:nth-child(5)::before {
+        content: "【期限】 ";
+        font-weight: bold;
+        color: var(--accent);
+    }
+    td:nth-child(4), td:nth-child(5) {
+        font-size: 0.85em;
+        background: var(--bg);
+        padding: 6px 10px;
+        border-radius: 4px;
+        margin-top: 5px;
     }
 }
-
-// メニュー4のルート：追加登録を開く
-function openAddView() {
-    document.getElementById('form-title').innerText = "メニュー4：故人情報の追加登録";
-    document.getElementById('form-desc').innerText = "新しく管理対象の故人様を追加します。";
-    document.getElementById('in-name').value = "";
-    document.getElementById('in-relation').value = "";
-    document.getElementById('btn-cancel-form').style.display = 'inline-block';
-    showView('view-form');
-}
-
-// 故人の保存処理（メニュー1・4共通）
-function saveDecedent() {
-    const name = document.getElementById('in-name').value.trim();
-    const relation = document.getElementById('in-relation').value.trim();
-    if (!name) return alert("故人のお名前を入力してください。");
-
-    // 初期タスクステータスオブジェクトの作成（全61項目を未着手で初期化）
-    const tasksObj = {};
-    masterTasks.forEach((_, idx) => { tasksObj[idx] = "未着手"; });
-
-    decedents.push({
-        id: Date.now(),
-        name: name,
-        relation: relation || "未入力",
-        tasks: tasksObj
-    });
-
-    saveStorage();
-    // 入力欄をクリアしてメニューへ移行（メニュー1の画面は消える）
-    document.getElementById('in-name').value = "";
-    document.getElementById('in-relation').value = "";
-    renderMenu();
-    showView('view-menu');
-}
-
-// メインメニューの描画（メニュー2のボタン一覧を展開）
-function renderMenu() {
-    const listArea = document.getElementById('decedent-select-list');
-    listArea.innerHTML = "";
-    decedents.forEach(d => {
-        const btn = document.createElement('button');
-        btn.className = "decedent-btn";
-        // 進捗状況を計算
-        const total = masterTasks.length;
-        let done = 0;
-        for (let k in d.tasks) { if (d.tasks[k] === "完了") done++; }
-        
-        btn.innerHTML = `<span>${d.name} 様 <small>（続柄：${d.relation}）の遺族タスク</small></span> <span>進捗: ${done}/${total}</span>`;
-        btn.onclick = () => openTasksView(d.id);
-        listArea.appendChild(btn);
-    });
-}
-
-// メニュー3のルート：編集画面を開く
-function openEditView() {
-    const container = document.getElementById('edit-fields-container');
-    container.innerHTML = "";
-    decedents.forEach(d => {
-        const div = document.createElement('div');
-        div.className = "edit-item";
-        div.innerHTML = `
-            <span style="font-weight:bold; width:60px;">氏名:</span>
-            <input type="text" id="edit-name-${d.id}" value="${d.name}" style="flex:1;">
-            <span style="font-weight:bold; margin-left:10px;">続柄:</span>
-            <input type="text" id="edit-rel-${d.id}" value="${d.relation}" style="width:120px;">
-        `;
-        container.appendChild(div);
-    });
-    showView('view-edit');
-}
-
-// メニュー3の保存処理
-function saveEditedDecedents() {
-    decedents.forEach(d => {
-        const n = document.getElementById(`edit-name-${d.id}`).value.trim();
-        const r = document.getElementById(`edit-rel-${d.id}`).value.trim();
-        if (n) d.name = n;
-        d.relation = r;
-    });
-    saveStorage();
-    renderMenu();
-    showView('view-menu');
-    alert("故人情報を更新しました。");
-}
-
-// メニュー2からの遷移：選択した故人のタスク画面を展開
-function openTasksView(targetId) {
-    currentTargetId = targetId;
-    const target = decedents.find(d => d.id === targetId);
-    if (!target) return;
-
-    document.getElementById('task-target-name').innerText = `${target.name} 様の遺族タスク一覧`;
-    renderTasksTable();
-    showView('view-tasks');
-}
-
-// タスクテーブルの生成とステータスバインディング
-function renderTasksTable() {
-    const target = decedents.find(d => d.id === currentTargetId);
-    const container = document.getElementById('tasks-table-container');
-    container.innerHTML = "";
-
-    let html = "";
-    let curCat = "";
-    let doneCount = 0;
-
-    masterTasks.forEach((task, idx) => {
-        if (task.cat !== curCat) {
-            if (curCat !== "") html += "</tbody></table>";
-            curCat = task.cat;
-            html += `<div class="cat-banner">${curCat}</div><table><thead><tr><th class="col-status">状況</th><th>手続名</th><th>詳細説明</th><th>場所・問合せ先</th><th class="col-due">期限</th></tr></thead><tbody>`;
-        }
-        
-        const st = target.tasks[idx] || "未着手";
-        if (st === "完了") doneCount++;
-        
-        html += `<tr class="st-${st}">
-            <td>
-                <select class="status-sel" onchange="updateTaskStatus(${idx}, this.value)">
-                    <option value="未着手" ${st==='未着手'?'selected':''}>未着手</option>
-                    <option value="実施中" ${st==='実施中'?'selected':''}>実施中</option>
-                    <option value="完了" ${st==='完了'?'selected':''}>完了</option>
-                    <option value="保留" ${st==='保留'?'selected':''}>保留</option>
-                    <option value="不要" ${st==='不要'?'selected':''}>不要</option>
-                </select>
-            </td>
-            <td><strong>${task.name}</strong></td>
-            <td>${task.desc}</td>
-            <td>${task.who}</td>
-            <td>${task.due}</td>
-        </tr>`;
-    });
-    
-    container.innerHTML = html + "</tbody></table>";
-    document.getElementById('task-progress').innerText = `現在の完了数： ${doneCount} / ${masterTasks.length} 項目`;
-    
-    // バックグラウンドでメニュー側の進捗表記も同期させるために保存・再描画
-    saveStorage();
-    renderMenu();
-}
-
-// タスク個別のステータス変更ハンドラー
-function updateTaskStatus(taskIndex, val) {
-    const target = decedents.find(d => d.id === currentTargetId);
-    if (target) {
-        target.tasks[taskIndex] = val;
-        renderTasksTable(); // 再計算と行の配色更新
-    }
-}
-
-// アプリケーション起動
-window.onload = initApp;
-</script>
-
-</body>
-</html>
